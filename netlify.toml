@@ -1,0 +1,11 @@
+# The app lives in the huisboek-netlify/ subfolder. Netlify switches to that
+# base directory, installs its dependencies (npm, @netlify/blobs) and then
+# applies huisboek-netlify/netlify.toml, which holds the full config
+# (publish dir, functions and security headers).
+#
+# No build command is needed: the site is plain static files in public/ plus
+# a Netlify Function that Netlify bundles itself.
+[build]
+  base = "huisboek-netlify"
+  publish = "public"
+  functions = "netlify/functions"
