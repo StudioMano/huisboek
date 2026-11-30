@@ -1,0 +1,13 @@
+{
+  "name": "huisboek",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Onderhoud in en om het huis bijhouden (Netlify-versie)",
+  "scripts": {
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.9"
+  }
+}
