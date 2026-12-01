@@ -115,7 +115,7 @@ function toInt(v, lo, hi, field) {
 const userOut = u => ({ id: u.id, username: u.username, display_name: u.display_name, can_login: u.can_login ? 1 : 0 });
 
 export function emptyState() {
-  return { version: 1, seq: 0, secret: crypto.randomBytes(32).toString('hex'), users: [], spaces: [], tasks: [], completions: [], activity: [], attempts: {} };
+  return { version: 2, seq: 0, secret: crypto.randomBytes(32).toString('hex'), users: [], tasks: [], completions: [], activity: [], attempts: {} };
 }
 
 /* Alleen zolang er nog geen accounts zijn: neem ze over uit HUISBOEK_USERS. */
@@ -197,35 +197,9 @@ function route(S, ctx) {
     u.display_name = nm; write(); return { ok: true };
   }
 
-  /* ---- ruimtes ---- */
-  const cleanSpace = p => {
-    const nm = str(p.name, 120); if (!nm) throw new ApiError('Geef de ruimte een naam.');
-    if (!CATEGORIES.includes(p.category || 'huis')) throw new ApiError('Onbekende categorie.');
-    return { name: nm, category: p.category || 'huis', description: str(p.description, 2000) };
-  };
-  if (path === '/spaces' && method === 'GET') return S.spaces.slice().sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name, 'nl'));
-  if (path === '/spaces' && method === 'POST') {
-    const s = { id: nextId(), ...cleanSpace(body), created_at: stamp() };
-    S.spaces.push(s); write(); ctx.status = 201; return { id: s.id };
-  }
-  if ((m = path.match(/^\/spaces\/(\d+)$/))) {
-    const id = +m[1];
-    if (method === 'PUT') {
-      const s = S.spaces.find(x => x.id === id); if (!s) throw new ApiError('Ruimte niet gevonden.', 404);
-      Object.assign(s, cleanSpace(body)); write(); return { ok: true };
-    }
-    if (method === 'DELETE') {
-      S.spaces = S.spaces.filter(x => x.id !== id);
-      S.tasks.forEach(t => { if (t.space_id === id) t.space_id = null; });
-      write(); return { ok: true };
-    }
-  }
-
   /* ---- taken ---- */
   const taskOut = t => {
     const o = { ...t, season_months: [...(t.season_months || [])] };
-    const sp = S.spaces.find(s => s.id === t.space_id); o.space_name = sp ? sp.name : null;
-    o.assignee_name = name(t.assignee_id);
     const lc = lastC(t.id); o.last_done = lc ? lc.done_on : null; o.last_done_by = lc ? name(lc.user_id) : null;
     o.times_done = S.completions.filter(c => c.task_id === t.id).length;
     const td = today(), due = t.due_date ? parse(t.due_date) : null;
@@ -251,19 +225,14 @@ function route(S, ctx) {
       iv = toInt(p.interval_value, 1, 1000, 'Interval'); unit = p.interval_unit;
       if (!iv || !UNITS.includes(unit)) throw new ApiError('Kies hoe vaak de taak terugkomt.');
     }
-    const space_id = toInt(p.space_id, null, null, 'Ruimte');
-    if (space_id && !S.spaces.some(s => s.id === space_id)) throw new ApiError('Die ruimte bestaat niet meer.');
-    const assignee_id = toInt(p.assignee_id, null, null, 'Persoon');
-    if (assignee_id && !user(assignee_id)) throw new ApiError('Die persoon bestaat niet.');
     const status = p.status || 'open';
     if (!STATUSES.includes(status)) throw new ApiError('Onbekende status.');
     const due = parse(p.due_date);
     return {
-      title, description: str(p.description, 5000), instructions: str(p.instructions, 20000), space_id, category, recurrence,
+      title, instructions: str(p.instructions, 20000), category, recurrence,
       interval_value: iv, interval_unit: unit, schedule_mode: p.schedule_mode === 'fixed' ? 'fixed' : 'after_completion',
       season_months: [...new Set((Array.isArray(p.season_months) ? p.season_months : []).map(x => toInt(x, 1, 12, 'Maand')))].filter(Boolean).sort((a, b) => a - b),
-      due_date: due ? iso(due) : null, status, priority: toInt(p.priority, 1, 3, 'Prioriteit') || 2, assignee_id,
-      estimate_minutes: toInt(p.estimate_minutes, 0, 100000, 'Geschatte tijd'),
+      due_date: due ? iso(due) : null, status,
     };
   };
 
@@ -289,7 +258,6 @@ function route(S, ctx) {
       const f = cleanTask(body), ch = [];
       if (t.status !== f.status) ch.push(`status: ${t.status} naar ${f.status}`);
       if (t.due_date !== f.due_date) ch.push(`datum: ${t.due_date || 'geen'} naar ${f.due_date || 'geen'}`);
-      if (t.space_id !== f.space_id) ch.push('ruimte gewijzigd');
       Object.assign(t, f, { updated_at: stamp() }); log(t, 'bewerkt', ch.join('; ')); write(); return { ok: true };
     }
     if (!sub && method === 'DELETE') {
@@ -305,17 +273,6 @@ function route(S, ctx) {
       if (!STATUSES.includes(st)) throw new ApiError('Onbekende status.');
       if (st !== t.status) { log(t, 'status', `${t.status} naar ${st}`); t.status = st; t.updated_at = stamp(); write(); }
       return { ok: true };
-    }
-    if (sub === '/space' && method === 'POST') {
-      const sid = toInt(body.space_id, null, null, 'Ruimte');
-      const s = sid ? S.spaces.find(x => x.id === sid) : null;
-      if (sid && !s) throw new ApiError('Die ruimte bestaat niet meer.');
-      t.space_id = sid; t.updated_at = stamp(); log(t, 'bewerkt', s ? `naar ruimte ${s.name}` : 'uit ruimte gehaald'); write(); return { ok: true };
-    }
-    if (sub === '/duplicate' && method === 'POST') {
-      const c = { ...JSON.parse(JSON.stringify(t)), id: nextId(), space_id: toInt(body.space_id, null, null, 'Ruimte'), created_by: me,
-        created_at: stamp(), updated_at: stamp(), status: t.status === 'klaar' ? 'open' : t.status };
-      S.tasks.push(c); log(c, 'aangemaakt', 'kopie van een bestaande taak'); write(); ctx.status = 201; return { id: c.id };
     }
     if (sub === '/complete' && method === 'POST') {
       const doneOn = parse(body.done_on) || today();
@@ -356,9 +313,19 @@ function route(S, ctx) {
   }
   if (path === '/export' && method === 'GET') {
     ctx.download = `huisboek-${todayISO()}.json`;
-    return { exported_at: stamp(), users: S.users.map(userOut), spaces: S.spaces, tasks: S.tasks, completions: S.completions, activity: S.activity };
+    return { exported_at: stamp(), users: S.users.map(userOut), tasks: S.tasks, completions: S.completions, activity: S.activity };
   }
   throw new ApiError('Niet gevonden.', 404);
+}
+
+/* Versie 2: geen ruimtes, beschrijving, prioriteit, toewijzing of geschatte tijd meer. */
+const DROPPED = ['space_id', 'description', 'priority', 'assignee_id', 'estimate_minutes'];
+function migrate(S) {
+  if ((S.version || 1) >= 2) return false;
+  delete S.spaces;
+  for (const t of S.tasks) for (const k of DROPPED) delete t[k];
+  S.version = 2;
+  return true;
 }
 
 /* ---------------------------------------------------------------- HTTP-laag */
@@ -385,6 +352,7 @@ export function createApi({ storage, initialUsers = () => [], basePath = '/api' 
       const S = stored ? stored.state : emptyState();
       const etag = stored ? stored.etag : null;
       const ctx = { method, path, body, query: url.searchParams, ip, me: null, dirty: !stored, status: 200 };
+      if (migrate(S)) ctx.dirty = true;
       if (!S.users.length) {
         const init = initialUsers();
         if (init.length) { addInitialUsers(S, init); ctx.dirty = true; }
