@@ -1,8 +1,8 @@
 'use strict';
 
 /* ================================================================ state */
-const S = { me: null, users: [], spaces: [], tasks: [] };
-const F = { q: '', cat: '', status: 'actief', space: '', who: '', sort: 'due' };
+const S = { me: null, users: [], tasks: [] };
+const F = { q: '', cat: '', status: 'actief', sort: 'due' };
 const L = { who: '', type: 'done' };
 
 const CAT = { huis: 'Huis', klus: 'Klussen', tuin: 'Tuin', auto: 'Auto', overig: 'Overig' };
@@ -10,7 +10,6 @@ const STATUS = { open: 'Te doen', bezig: 'Bezig', wacht: 'Wacht op iets', klaar:
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const DAYS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
 const MONTHS_LONG = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
-const PRIO = { 1: 'Hoog', 2: 'Normaal', 3: 'Laag' };
 
 const app = document.getElementById('app');
 /* De PHP-versie zet data-api="api.php?r=" en data-accounts="1" op <html>. */
@@ -34,7 +33,7 @@ async function api(path, opts = {}) {
 }
 
 async function loadAll() {
-  [S.users, S.spaces, S.tasks] = await Promise.all([api('/users'), api('/spaces'), api('/tasks')]);
+  [S.users, S.tasks] = await Promise.all([api('/users'), api('/tasks')]);
 }
 
 /* ================================================================ format helpers */
@@ -131,7 +130,6 @@ function toast(msg) {
 const ICONS = {
   overzicht: '<svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>',
   taken: '<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>',
-  ruimtes: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
   logboek: '<svg viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2z"/><path d="M5 19a2 2 0 0 1 2-2h12M9 7h6M9 11h6"/></svg>',
 };
 
@@ -145,7 +143,6 @@ function shell(active, content) {
       <div class="brand"><img src="static/icon.svg" alt="">Huisboek</div>
       ${tab('overzicht', '#/', 'Overzicht', late ? `<span class="count num" title="${late} te laat">${late}</span>` : '')}
       ${tab('taken', '#/taken', 'Taken')}
-      ${tab('ruimtes', '#/ruimtes', 'Ruimtes')}
       ${tab('logboek', '#/logboek', 'Logboek')}
       <div class="nav-foot">
         <span>Ingelogd als <strong>${esc(S.me.display_name)}</strong></span>
@@ -162,11 +159,8 @@ function shell(active, content) {
 /* ================================================================ task row */
 function taskRow(t, opts = {}) {
   const meta = [];
-  if (!opts.hideSpace && t.space_name) meta.push(`<span class="tag c-${t.category}">${esc(t.space_name)}</span>`);
-  else meta.push(`<span class="tag c-${t.category}">${CAT[t.category]}</span>`);
+  meta.push(`<span class="tag c-${t.category}">${CAT[t.category]}</span>`);
   if (t.status !== 'open' && t.status !== 'klaar') meta.push(`<span class="status-pill s-${t.status}">${STATUS[t.status]}</span>`);
-  if (t.assignee_name) meta.push(`<span>${esc(t.assignee_name)}</span>`);
-  if (t.priority === 1) meta.push('<span>Hoge prioriteit</span>');
   if (t.last_done) meta.push(`<span>laatst ${fmtDate(t.last_done)}${t.last_done_by ? ' door ' + esc(t.last_done_by) : ''}</span>`);
   const p = t.progress == null ? 0 : t.progress;
   const canDo = t.status !== 'klaar';
@@ -211,9 +205,9 @@ function viewOverview() {
   let body;
   if (!S.tasks.length) {
     body = `<div class="panel empty">
-      <h2>Begin met je eerste ruimte</h2>
-      <p>Maak ruimtes zoals keuken, tuin of auto en hang daar terugkerende taken aan. Je ziet hier dan vanzelf wat eraan komt.</p>
-      <div class="inline" style="max-width:420px"><button class="btn primary" data-act="new-space">Ruimte toevoegen</button><button class="btn" data-act="new-task">Taak toevoegen</button></div>
+      <h2>Begin met je eerste taak</h2>
+      <p>Voeg terugkerende taken toe voor huis, klussen, tuin of auto. Je ziet hier dan vanzelf wat eraan komt.</p>
+      <button class="btn primary" data-act="new-task">Taak toevoegen</button>
     </div>`;
   } else {
     body = section('Te laat', late, 'late') + section('Deze week', week) + section('Bezig of wacht', busy) +
@@ -230,8 +224,6 @@ function viewOverview() {
 }
 
 function viewTasks() {
-  const spaceOpts = S.spaces.map(s => `<option value="${s.id}"${String(s.id) === F.space ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
-  const userOpts = S.users.map(u => `<option value="${u.id}"${String(u.id) === F.who ? ' selected' : ''}>${esc(u.display_name)}</option>`).join('');
   const statusOpts = [['actief', 'Actief (niet afgerond)'], ['alle', 'Alle statussen'], ...Object.entries(STATUS)]
     .map(([k, v]) => `<option value="${k}"${F.status === k ? ' selected' : ''}>${v}</option>`).join('');
   shell('taken', `
@@ -242,15 +234,12 @@ function viewTasks() {
         ${[['', 'Alles'], ...Object.entries(CAT)].map(([k, v]) => `<button class="chip" data-act="filter-cat" data-cat="${k}" aria-pressed="${F.cat === k}">${v}</button>`).join('')}
       </div>
       <div class="row">
-        <input type="search" data-filter="q" placeholder="Zoek op naam of beschrijving" value="${esc(F.q)}" aria-label="Zoeken">
+        <input type="search" data-filter="q" placeholder="Zoek op naam" value="${esc(F.q)}" aria-label="Zoeken">
         <select data-filter="status" aria-label="Status">${statusOpts}</select>
-        <select data-filter="space" aria-label="Ruimte"><option value="">Alle ruimtes</option><option value="none"${F.space === 'none' ? ' selected' : ''}>Zonder ruimte</option>${spaceOpts}</select>
-        <select data-filter="who" aria-label="Toegewezen aan"><option value="">Iedereen</option>${userOpts}</select>
         <select data-filter="sort" aria-label="Sorteren">
           <option value="due"${F.sort === 'due' ? ' selected' : ''}>Op datum</option>
           <option value="title"${F.sort === 'title' ? ' selected' : ''}>Op naam</option>
-          <option value="space"${F.sort === 'space' ? ' selected' : ''}>Op ruimte</option>
-          <option value="prio"${F.sort === 'prio' ? ' selected' : ''}>Op prioriteit</option>
+          <option value="cat"${F.sort === 'cat' ? ' selected' : ''}>Op categorie</option>
         </select>
       </div>
     </div>
@@ -265,62 +254,16 @@ function renderTaskResults() {
   let list = S.tasks.filter(t =>
     (!F.cat || t.category === F.cat) &&
     (F.status === 'alle' || (F.status === 'actief' ? t.status !== 'klaar' : t.status === F.status)) &&
-    (!F.space || (F.space === 'none' ? !t.space_id : String(t.space_id) === F.space)) &&
-    (!F.who || String(t.assignee_id) === F.who) &&
-    (!q || (t.title + ' ' + t.description + ' ' + (t.space_name || '')).toLowerCase().includes(q)));
+    (!q || t.title.toLowerCase().includes(q)));
   const byDue = (a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999');
   const sorts = {
     due: byDue,
     title: (a, b) => a.title.localeCompare(b.title, 'nl'),
-    space: (a, b) => (a.space_name || '~').localeCompare(b.space_name || '~', 'nl') || byDue(a, b),
-    prio: (a, b) => a.priority - b.priority || byDue(a, b),
+    cat: (a, b) => Object.keys(CAT).indexOf(a.category) - Object.keys(CAT).indexOf(b.category) || byDue(a, b),
   };
   list = list.slice().sort(sorts[F.sort]);
   el.innerHTML = list.length ? taskList(list)
     : `<div class="panel empty"><h2>Geen taken gevonden</h2><p>Pas de filters aan of voeg een nieuwe taak toe.</p><button class="btn" data-act="reset-filters">Filters wissen</button></div>`;
-}
-
-function viewSpaces() {
-  const groups = Object.keys(CAT).map(cat => {
-    const spaces = S.spaces.filter(s => s.category === cat);
-    if (!spaces.length) return '';
-    return `<section class="space-group c-${cat}"><h2>${CAT[cat]}</h2><div class="spaces">${spaces.map(spaceTile).join('')}</div></section>`;
-  }).join('');
-  const loose = S.tasks.filter(t => !t.space_id);
-  const looseTile = loose.length ? `<section class="space-group c-overig"><h2>Overig</h2><div class="spaces">
-      <a class="space dashed" href="#/taken" data-act="filter-nospace"><h3>Taken zonder ruimte</h3><div class="counts"><span>${plural(loose.length, 'taak', 'taken')}</span></div></a></div></section>` : '';
-  shell('ruimtes', `
-    <div class="page-head"><div><h1>Ruimtes</h1><p class="sub">Plekken en dingen die onderhoud nodig hebben: kamers, tuin, auto, fietsen.</p></div>
-      <div class="actions"><button class="btn primary" data-act="new-space">Nieuwe ruimte</button></div></div>
-    ${S.spaces.length ? groups + looseTile : `<div class="panel empty"><h2>Nog geen ruimtes</h2><p>Voeg bijvoorbeeld Keuken, Badkamer, Achtertuin of Auto toe.</p><button class="btn primary" data-act="new-space">Ruimte toevoegen</button></div>` + looseTile}`);
-}
-function spaceTile(s) {
-  const tasks = S.tasks.filter(t => t.space_id === s.id);
-  const active = tasks.filter(t => t.status !== 'klaar');
-  const late = tasks.filter(t => t.urgency === 'late').length;
-  return `<a class="space c-${s.category}" href="#/ruimtes/${s.id}">
-    <h3>${esc(s.name)}</h3>${s.description ? `<p>${esc(s.description)}</p>` : ''}
-    <div class="counts num"><span>${plural(active.length, 'taak', 'taken')}</span>${late ? `<span class="late">${late} te laat</span>` : ''}</div></a>`;
-}
-
-function viewSpace(id) {
-  const s = S.spaces.find(x => x.id === id);
-  if (!s) return notFound('Deze ruimte bestaat niet (meer).', '#/ruimtes', 'Naar ruimtes');
-  const tasks = S.tasks.filter(t => t.space_id === id).sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
-  const open = tasks.filter(t => t.status !== 'klaar');
-  const done = tasks.filter(t => t.status === 'klaar');
-  shell('ruimtes', `
-    <a class="back" href="#/ruimtes">Ruimtes</a>
-    <div class="page-head"><div><h1>${esc(s.name)}</h1><p class="sub">${CAT[s.category]}${s.description ? '. ' + esc(s.description) : ''}</p></div>
-      <div class="actions">
-        <button class="btn" data-act="edit-space" data-id="${s.id}">Bewerken</button>
-        <button class="btn" data-act="add-existing" data-id="${s.id}">Bestaande taak toevoegen</button>
-        <button class="btn primary" data-act="new-task" data-space="${s.id}">Nieuwe taak</button>
-      </div></div>
-    ${open.length ? taskList(open, { hideSpace: true })
-      : `<div class="panel empty"><h2>Nog geen taken in ${esc(s.name)}</h2><p>Maak een nieuwe taak of verplaats een bestaande taak naar deze ruimte.</p></div>`}
-    ${done.length ? `<section class="section"><header><h2>Afgeronde klussen</h2><span class="n num">${done.length}</span></header>${taskList(done, { hideSpace: true })}</section>` : ''}
-    <p style="margin-top:40px"><button class="linkish" data-act="delete-space" data-id="${s.id}">Ruimte verwijderen</button></p>`);
 }
 
 async function viewTask(id) {
@@ -352,29 +295,23 @@ async function viewTask(id) {
   ].sort((a, b) => b.key.localeCompare(a.key)).map(x => x.html).join('');
 
   const facts = [
-    ['Ruimte', t.space_name ? `<a href="#/ruimtes/${t.space_id}">${esc(t.space_name)}</a>` : 'geen'],
     ['Categorie', CAT[t.category]],
     ['Herhaling', intervalText(t)],
     t.recurrence === 'interval' ? ['Planning', t.schedule_mode === 'fixed' ? 'vast schema' : 'vanaf laatste keer'] : null,
     t.season_months.length ? ['Alleen in', seasonText(t.season_months)] : null,
-    ['Toegewezen aan', esc(t.assignee_name || 'iedereen')],
-    ['Prioriteit', PRIO[t.priority]],
-    t.estimate_minutes ? ['Geschatte tijd', plural(t.estimate_minutes, 'minuut', 'minuten')] : null,
     ['Keer gedaan', String(t.times_done)],
   ].filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 
   shell(null, `
-    <a class="back" href="${t.space_id ? '#/ruimtes/' + t.space_id : '#/taken'}">${t.space_id ? esc(t.space_name) : 'Taken'}</a>
+    <a class="back" href="#/taken">Taken</a>
     <div class="detail u-${t.urgency}">
       <div>
         <h1>${esc(t.title)}</h1>
-        ${t.description ? `<p class="sub" style="color:var(--muted);margin:8px 0 0;max-width:65ch">${esc(t.description)}</p>` : ''}
         ${gauge}
         <div class="detail-actions">
           ${t.status !== 'klaar' ? `<button class="btn primary" data-act="complete" data-id="${t.id}">Markeer als gedaan</button>`
                                  : `<button class="btn primary" data-act="reopen" data-id="${t.id}">Heropen taak</button>`}
           <button class="btn" data-act="edit-task" data-id="${t.id}">Bewerken</button>
-          <button class="btn" data-act="dup-task" data-id="${t.id}">Kopiëren naar ruimte</button>
           <button class="btn ghost" data-act="delete-task" data-id="${t.id}">Verwijderen</button>
         </div>
         <div class="status-row"><span>Status</span><div class="seg" role="radiogroup" aria-label="Status">${statusSeg}</div></div>
@@ -494,11 +431,7 @@ function taskForm(t) {
   const season = t.season_months || [];
   return `
     <label class="field"><span>Naam</span><input type="text" name="title" value="${esc(t.title)}" required maxlength="200" placeholder="Bijvoorbeeld: dakgoot schoonmaken"></label>
-    <div class="grid-2">
-      <label class="field"><span>Ruimte</span><select name="space_id">${opts([['', 'Geen ruimte'], ...S.spaces.map(s => [s.id, s.name])], t.space_id)}</select></label>
-      <label class="field"><span>Categorie</span><select name="category">${opts(Object.entries(CAT), t.category)}</select></label>
-    </div>
-    <label class="field"><span>Korte beschrijving</span><input type="text" name="description" value="${esc(t.description)}" maxlength="5000"></label>
+    <label class="field"><span>Categorie</span><select name="category">${opts(Object.entries(CAT), t.category)}</select></label>
     <fieldset><legend>Herhaling</legend>
       <div class="seg">
         <label><input type="radio" name="recurrence" value="once"${!isInt ? ' checked' : ''}><span>Eenmalig</span></label>
@@ -517,14 +450,9 @@ function taskForm(t) {
         </fieldset>
       </div>
     </fieldset>
-    <div class="grid-3">
+    <div class="grid-2">
       <label class="field"><span>Volgende datum</span><input type="date" name="due_date" value="${esc(t.due_date || '')}"></label>
       <label class="field"><span>Status</span><select name="status">${opts(Object.entries(STATUS), t.status)}</select></label>
-      <label class="field"><span>Prioriteit</span><select name="priority">${opts(Object.entries(PRIO), t.priority)}</select></label>
-    </div>
-    <div class="grid-2">
-      <label class="field"><span>Toegewezen aan</span><select name="assignee_id">${opts([['', 'Iedereen'], ...S.users.map(u => [u.id, u.display_name])], t.assignee_id)}</select></label>
-      <label class="field"><span>Geschatte tijd (minuten)</span><input type="number" name="estimate_minutes" min="0" value="${esc(t.estimate_minutes ?? '')}"></label>
     </div>
     <label class="field"><span>Instructies</span>
       <textarea name="instructions" rows="8" placeholder="1. Zet de kraan dicht&#10;2. ...&#10;- [ ] afvinkbare stap&#10;**vet**, links met https://...">${esc(t.instructions)}</textarea>
@@ -544,18 +472,11 @@ function wireTaskForm(dlg) {
   dlg.querySelectorAll('input[name=recurrence]').forEach(r => r.addEventListener('change', () => {
     box.hidden = dlg.querySelector('input[name=recurrence]:checked').value !== 'interval';
   }));
-  // Nieuwe ruimte kiezen? Neem de categorie van die ruimte over.
-  dlg.querySelector('select[name=space_id]').addEventListener('change', e => {
-    const s = S.spaces.find(x => String(x.id) === e.target.value);
-    if (s) dlg.querySelector('select[name=category]').value = s.category;
-  });
 }
 
-function newTaskDialog(spaceId) {
-  const space = S.spaces.find(s => String(s.id) === String(spaceId));
-  const t = { title: '', description: '', instructions: '', recurrence: 'interval', interval_value: 1, interval_unit: 'month',
-    schedule_mode: 'after_completion', season_months: [], due_date: todayISO(), status: 'open', priority: 2,
-    space_id: space ? space.id : '', category: space ? space.category : (F.cat || 'huis'), assignee_id: '' };
+function newTaskDialog() {
+  const t = { title: '', instructions: '', recurrence: 'interval', interval_value: 1, interval_unit: 'month',
+    schedule_mode: 'after_completion', season_months: [], due_date: todayISO(), status: 'open', category: F.cat || 'huis' };
   const dlg = openDialog({ title: 'Nieuwe taak', body: taskForm(t), submit: 'Taak toevoegen', wide: true, onSubmit: async form => {
     const r = await api('/tasks', { method: 'POST', body: readTaskForm(form) });
     await loadAll(); toast('Taak toegevoegd');
@@ -585,7 +506,7 @@ function completeDialog(id) {
       <label class="field"><span>Datum</span><input type="date" name="done_on" value="${todayISO()}" max="${todayISO()}" required></label>
     </div>
     <div class="grid-2">
-      <label class="field"><span>Tijd besteed (minuten)</span><input type="number" name="minutes" min="0" value="${esc(t.estimate_minutes ?? '')}"></label>
+      <label class="field"><span>Tijd besteed (minuten)</span><input type="number" name="minutes" min="0"></label>
       <label class="field"><span>Kosten (€)</span><input type="text" name="cost" inputmode="decimal" placeholder="0,00"></label>
     </div>
     <label class="field"><span>Notitie</span><textarea name="note" rows="3" placeholder="Bijvoorbeeld: filter vervangen, nieuw type gekocht bij..."></textarea></label>
@@ -595,25 +516,6 @@ function completeDialog(id) {
     await loadAll(); toast('Genoteerd als gedaan'); route();
     const row = document.querySelector(`[data-row="${id}"]`);
     if (row) row.classList.add('just-done');
-  } });
-}
-
-function spaceDialog(s) {
-  const isNew = !s;
-  s = s || { name: '', category: 'huis', description: '' };
-  openDialog({ title: isNew ? 'Nieuwe ruimte' : 'Ruimte bewerken', submit: isNew ? 'Ruimte toevoegen' : 'Opslaan', body: `
-    <label class="field"><span>Naam</span><input type="text" name="name" value="${esc(s.name)}" required maxlength="120" placeholder="Bijvoorbeeld: Badkamer, Voortuin, Auto"></label>
-    <label class="field"><span>Categorie</span><select name="category">${opts(Object.entries(CAT), s.category)}</select></label>
-    <label class="field"><span>Omschrijving</span><textarea name="description" rows="3" placeholder="Handige vaste gegevens: kenteken, maten, type ketel, verfkleur...">${esc(s.description)}</textarea></label>`,
-  onSubmit: async form => {
-    const body = Object.fromEntries(new FormData(form));
-    if (isNew) {
-      const r = await api('/spaces', { method: 'POST', body });
-      await loadAll(); toast('Ruimte toegevoegd'); location.hash = '#/ruimtes/' + r.id;
-    } else {
-      await api('/spaces/' + s.id, { method: 'PUT', body });
-      await loadAll(); toast('Ruimte opgeslagen'); route();
-    }
   } });
 }
 
@@ -665,7 +567,7 @@ function editUserDialog(id) {
 
 /* ================================================================ actions */
 const ACTIONS = {
-  'new-task': b => newTaskDialog(b.dataset.space),
+  'new-task': () => newTaskDialog(),
   'edit-task': b => editTaskDialog(+b.dataset.id),
   'complete': b => completeDialog(+b.dataset.id),
   'reopen': async b => {
@@ -681,47 +583,15 @@ const ACTIONS = {
     confirmDialog('Taak verwijderen?', `“${esc(t ? t.title : '')}” en de bijbehorende registraties worden verwijderd. In het logboek blijft staan dat de taak verwijderd is.`, 'Verwijderen', async () => {
       await api('/tasks/' + b.dataset.id, { method: 'DELETE' });
       await loadAll(); toast('Taak verwijderd');
-      location.hash = t && t.space_id ? '#/ruimtes/' + t.space_id : '#/taken';
+      location.hash = '#/taken';
     });
-  },
-  'dup-task': b => {
-    openDialog({ title: 'Kopiëren naar ruimte', submit: 'Kopie maken', body: `
-      <p style="margin:0;color:var(--muted)">Handig voor dezelfde klus op meerdere plekken, zoals ramen lappen per kamer. De kopie krijgt eigen status en geschiedenis.</p>
-      <label class="field"><span>Naar ruimte</span><select name="space_id">${opts([['', 'Geen ruimte'], ...S.spaces.map(s => [s.id, s.name])])}</select></label>`,
-    onSubmit: async form => {
-      const r = await api(`/tasks/${b.dataset.id}/duplicate`, { method: 'POST', body: Object.fromEntries(new FormData(form)) });
-      await loadAll(); toast('Kopie gemaakt'); location.hash = '#/taak/' + r.id;
-    } });
   },
   'del-completion': b => confirmDialog('Registratie verwijderen?', 'Deze uitvoering verdwijnt uit de geschiedenis en het logboek. De geplande datum verandert niet; pas die zo nodig aan via Bewerken.', 'Verwijderen', async () => {
     await api('/completions/' + b.dataset.id, { method: 'DELETE' });
     await loadAll(); toast('Registratie verwijderd'); route();
   }),
-  'new-space': () => spaceDialog(null),
-  'edit-space': b => spaceDialog(S.spaces.find(s => s.id === +b.dataset.id)),
-  'delete-space': b => {
-    const s = S.spaces.find(x => x.id === +b.dataset.id);
-    const n = S.tasks.filter(t => t.space_id === s.id).length;
-    confirmDialog('Ruimte verwijderen?', `“${esc(s.name)}” wordt verwijderd.${n ? ` De ${plural(n, 'taak', 'taken')} blijven bestaan, zonder ruimte.` : ''}`, 'Verwijderen', async () => {
-      await api('/spaces/' + s.id, { method: 'DELETE' });
-      await loadAll(); toast('Ruimte verwijderd'); location.hash = '#/ruimtes';
-    });
-  },
-  'add-existing': b => {
-    const sid = +b.dataset.id;
-    const others = S.tasks.filter(t => t.space_id !== sid).sort((a, b2) => a.title.localeCompare(b2.title, 'nl'));
-    if (!others.length) { toast('Er zijn geen andere taken om toe te voegen'); return; }
-    openDialog({ title: 'Bestaande taak toevoegen', submit: 'Verplaatsen naar deze ruimte', body: `
-      <label class="field"><span>Taak</span><select name="task" required>${opts(others.map(t => [t.id, t.title + (t.space_name ? ` (nu in ${t.space_name})` : '')]))}</select>
-      <small>De taak verhuist naar deze ruimte. Wil je hem op beide plekken? Gebruik dan Kopiëren naar ruimte op de taak zelf.</small></label>`,
-    onSubmit: async form => {
-      await api(`/tasks/${form.task.value}/space`, { method: 'POST', body: { space_id: sid } });
-      await loadAll(); toast('Taak toegevoegd aan ruimte'); route();
-    } });
-  },
   'filter-cat': b => { F.cat = b.dataset.cat; document.querySelectorAll('[data-act=filter-cat]').forEach(c => c.setAttribute('aria-pressed', c === b)); renderTaskResults(); },
-  'filter-nospace': (b, e) => { e.preventDefault(); Object.assign(F, { space: 'none', status: 'actief', cat: '', q: '' }); location.hash = '#/taken'; },
-  'reset-filters': () => { Object.assign(F, { q: '', cat: '', status: 'actief', space: '', who: '' }); viewTasks(); },
+  'reset-filters': () => { Object.assign(F, { q: '', cat: '', status: 'actief' }); viewTasks(); },
   'accounts': () => accountsDialog(),
   'edit-user': b => editUserDialog(+b.dataset.id),
   'logout': async () => { await api('/logout', { method: 'POST' }); S.me = null; renderLogin(); },
@@ -753,8 +623,6 @@ async function route() {
   try {
     if (h === '/' || h === '') viewOverview();
     else if (h === '/taken') viewTasks();
-    else if (h === '/ruimtes') viewSpaces();
-    else if ((m = h.match(/^\/ruimtes\/(\d+)$/))) viewSpace(+m[1]);
     else if ((m = h.match(/^\/taak\/(\d+)$/))) await viewTask(+m[1]);
     else if (h === '/logboek') await viewLog();
     else viewOverview();
